@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0 — 2026-11-19 — codes, not positions (stopgap)
+- **Every entry has a fixed three-digit code (100-999).** Random, assigned by `fire add` under a lock, printed as
+  `queued: fire 417 → <path>`. `fire add -c 417 …` takes a chosen code if it is free. Codes are never reissued
+  (`used-codes` beside the queue).
+- **Nothing is positional any more.** `fire 1`, `fire 2`, `fire open 3` refuse. Adding or removing an entry moves nothing.
+- **Nothing runs by default.** Bare `fire` lists the queue. `show` / `edit` / `open` / `path` / `rm` require a code.
+- Concurrent writers: `mkdir` lock around add / rm / clear; rewrites go through a temp file and `mv`.
+- `fire rm 417 [418…]` removes by code. `fire clear` only works typed at a terminal, asks, and keeps a copy.
+- Queue format is now `code ⇥ epoch ⇥ path ⇥ note`; an old three-column queue is migrated in place on first use.
+- Why: positional numbers shifted whenever any agent added an entry, and a positional `rm` deleted the wrong
+  entry twice in one day. This is a stopgap, not the redesign.
+
 ## 0.3.0 — 2026-11-09 — public
 - Portable: queue default `~/.local/share/fire/queue.tsv` (XDG), Linux fallbacks for open/clipboard, `install.sh`.
 - Guardrails for a public repo: `fire add` refuses non-paths and token-looking notes; `.gitignore` for secret-shaped
