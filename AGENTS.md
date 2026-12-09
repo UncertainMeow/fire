@@ -2,7 +2,7 @@
 
 Kellen never copies a path or a command from a terminal. You do the path handling.
 
-1. **Queue it:** `fire add <absolute-path-or-url> "<what it is, ≤ 10 words>"` — `~/ops/bin/fire` is on PATH.
+1. **Queue it:** `fire add <absolute-path-or-url> "<what it is, ≤ 10 words>"` — `fire` is on PATH.
    It prints `queued: fire 417 → <path>`. **That three-digit code is the entry's name, forever.** Quote it.
    fire picks a free code under a lock, so several agents can add at once. To pick your own: `fire add -c 417 …`
    (refused if 417 is in the queue or was ever issued).

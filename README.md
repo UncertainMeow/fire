@@ -48,11 +48,11 @@ A code in an old chat still means the same entry, or nothing at all if you remov
 **Your side.** You type one of the commands above. Nothing else.
 
 If an agent hands you a snippet with a placeholder in it, or a path to copy, it has broken the contract.
-Say so. The rule lives in `~/.claude/CLAUDE.md` ("How to work with me") and in `AGENTS.md` here.
+Say so. The rule lives in `AGENTS.md` here; copy its substance into your own agent instructions.
 
 ## A typical exchange
 
-> **Agent:** Queued as `fire 417`: `~/ops/plans/2026-11-09-foo.sh`. It reads the Tailscale key from 1Password,
+> **Agent:** Queued as `fire 417`: `2026-11-09-foo.sh`. It reads an API key from the password manager,
 > validates the policy, and saves it. Dry run by default. Run `fire 417`; then `APPLY=1 fire 417` to apply.
 >
 > **You:** `fire show 417` … looks right … `fire 417` … output looks right … `APPLY=1 fire 417`
@@ -65,7 +65,7 @@ Say so. The rule lives in `~/.claude/CLAUDE.md` ("How to work with me") and in `
 
 - **Bare `fire` runs nothing.** It lists the queue. Something runs only when you type its code.
 - **`fire 417` prints the path and note first.** Read that line.
-- **Scripts in `~/ops/plans/` are dry-run by default** and need `APPLY=1` to write. That convention is what
+- **Queued scripts are dry-run by default** and need `APPLY=1` to write. That convention is what
   makes `fire 417` safe. `fire` adds no safety of its own.
 - **Environment flags pass straight through:** `APPLY=1 SEARCH=1 fire 417`.
 - **Not a script?** `fire 417` on a doc or folder just opens it.
@@ -84,7 +84,7 @@ Prefer another editor: `FIRE_EDITOR=nvim fire edit 417` for one run, or `export 
 |---|---|
 | the command | `fire` in this repo, symlinked into `~/.local/bin` by `install.sh` |
 | the queue | `~/.local/share/fire/queue.tsv`, one line per entry: `code ⇥ epoch ⇥ path ⇥ note`. Plain text, outside the repo. `used-codes` beside it lists every code ever issued. Override: `FIRE_QUEUE=…` |
-| the rule for agents | `AGENTS.md` here (and, on Kellen's Mac, `~/.claude/CLAUDE.md`) |
+| the rule for agents | `AGENTS.md` here, mirrored in your own agent instructions |
 | self-test | `./test.sh` |
 
 The queue is **not** a secret store. Paths only. Never queue a token.
@@ -122,14 +122,83 @@ If you ever do commit a secret: it is compromised the moment it is pushed. Revok
 - **Path with spaces opens the wrong thing** Report it. The queue stores the path verbatim and every
   command quotes it; that would be a bug.
 
-## Roadmap
+## Where this is going: Agent Kit 0.1
 
-See `CHANGELOG.md` for what exists. Ideas, roughly in order:
+**Status: 0.4 is a stopgap. Nothing in this section is built yet.** This section is the plan and the reasons for it,
+written so an agent on any machine that pulls this repo can act on it.
 
-- `[easy]` `o` as a two-letter alias for `fire open`
-- `[easy]` `fire ls` shows age ("3 min ago") and whether the file still exists
-- `[easy]` agents open docs for you directly (`open <file>`) instead of queueing them
-- `[med]` a Claude Code hook that refuses any agent-created path containing a space
-- `[med]` `fire log`: what was run when, with exit code (append-only)
-- `[med]` per-entry note of which machine it must run on (newton vs. a lab host)
-- `[hard]` `fire` on a lab host: queue synced over the tailnet so the same numbers work everywhere
+### What 0.4 is for
+
+One job: **never execute something you did not mean to.** Fixed codes, no positions, no default entry, nothing runs
+on a bare command. It does that job. It does not make a shared queue pleasant to use with several agents.
+
+### What was learned
+
+| Lesson | What happened | Rule that follows |
+|---|---|---|
+| Position is not identity | "Entry 1" changed whenever any agent added something. A positional remove deleted another agent's entry twice in one day | Every entry gets an identifier assigned once, never moved, never reused |
+| A default action is a loaded gun | The bare command ran the newest entry. An agent typed it to look at the queue and executed a destructive script | Looking and running must never share a command. The bare command only lists |
+| Agents must not run what they queue | The human's review step is the whole point of the queue | An agent adds, then stops. Tests use a throwaway queue, never the live one |
+| Let the tool pick the identifier | Two agents choosing a code at the same moment can choose the same one | Assign under mutual exclusion; print the code; the agent quotes it |
+| Stable codes are not enough | With many live codes, a one-digit typo lands on some other real entry. At 75 live codes out of 900 that is about 1 typo in 12 | Keep the live set small, and show owner, age, note and path before anything runs |
+| One list for everything does not work | Things consumed once (handoffs) and things reused weekly (keepers) have different lifetimes | Two tools, not one |
+| Nothing leaves on its own | Entries pile up until a human deletes them, so the list stops being readable | Entries have state, and unrun entries age out of the default view |
+| No owner on an entry | Several agents share a working directory, and the shell exposes no session identity | The agent names itself on every add; the tool refuses an add without a label |
+| A path is not the content | The file behind an entry can be rewritten after the human reviewed it | Record a hash at add time; refuse to run on mismatch until it is shown again |
+| "Did you run it?" | The tool keeps no record of runs, so agents ask | Each run appends time, exit code and environment flags; agents read the log |
+| A shared file needs a lock | One file rewritten under a lock works, but it is the fragile part | One file per entry, created exclusively. No shared file, no lock |
+
+### The plan
+
+Three small commands, plain text storage, standard library only. Working name for the set: **Agent Kit 0.1**.
+
+| Command | What it holds | Who writes | Who removes |
+|---|---|---|---|
+| `tray` | What agents hand the human: consumed once | Agents (`tray add … --from <label>`) | The human only. An agent may supersede its own entry |
+| `kit` | What the human reuses: a short curated list of things to copy, open or run, by name | The human only | The human only |
+| `map` | One searchable list of every tool that exists on the machine, one line each | Generated by a script, never hand-kept | Regenerated |
+
+`tray`, in brief:
+
+- **Identity:** three-digit codes, assigned by the tool, never reused (carried over from 0.4).
+- **State by folder:** `new` → `ran` → `done`, plus `stale` for entries left unrun for a week. The default list shows `new` only, grouped by owner.
+- **Run:** prints owner, age, note and path, waits for Enter, then runs. Show and open do not wait.
+- **Integrity:** hash at add time, checked at run time.
+- **Run log:** appended to the entry file.
+- **Storage:** one small text file per entry, readable in any editor. Data lives outside the repo and is never synced between machines.
+
+`kit`, in brief:
+
+- **One text file**, one line per entry: name, kind, value, note.
+- **Kinds:** `copy` (value to clipboard), `open` (URL, file or folder), `run` (print the command, then run it).
+- **Rule:** anything that already has an owner elsewhere, such as an SSH host list, is read live from that owner and not copied in.
+
+`map`, in brief:
+
+- **Sources:** command and skill definitions, script headers (first comment line), repositories with their last-commit date, kit entries.
+- **A script with no purpose line is listed as "no description"**, so the gap is visible.
+
+Phases, one sitting each:
+
+| # | Phase | Done when |
+|---|---|---|
+| 1 | Build `tray` | 20 processes add at once: 20 distinct codes, 20 intact files. An add without a label is refused. A supersede from another label is refused. A changed file is refused at run |
+| 2 | Cut over from `fire` | Recent entries import as `new`, older ones as `stale`. `fire` becomes a shim that prints the `tray` command. Agent rule text names `tray` |
+| 3 | Build `kit` and `map` | The human names 5 to 10 kit entries and each acts correctly by kind. Every script in the scanned folders appears in the map |
+| 4 | Second machine | Same commands installed from the repo, separate data, phase 1 test passes there |
+| 5 | Launcher integration | The keyboard launcher reads the same text files. No second copy of any list |
+
+### Marching orders for an agent reading this
+
+1. **Today, use `fire` 0.4 exactly as `AGENTS.md` says.** Queue with `fire add`, quote the code it prints, never run a queued entry, never say "the newest".
+2. **Do not start building `tray`, `kit` or `map`** unless the person you work for asks. The design above is a plan, and three choices are still theirs: the names, Enter-to-confirm on every script run, and plain files versus a database.
+3. **If asked to build, start at phase 1** and treat its "done when" column as the test suite. Write the tests first.
+4. **Apply the lessons table to any tool you build that a human triggers:** no default action, no positional addressing, identity assigned by the tool, the agent never executes its own handoff, dry run unless a flag says otherwise.
+5. **Keep data and rules machine-local.** This repo carries techniques. It never carries a queue, a kit list, a path on someone's machine, a host name, or any other private detail.
+6. **Knowledge flows one way:** from the machine where this was developed, to this repo, to other machines. Do not push observations from another machine back here.
+
+### Smaller ideas, not scheduled
+
+- `fire ls` shows age and whether the file still exists
+- an agent hook that refuses any agent-created path containing a space
+- a per-entry note of which machine an entry must run on
