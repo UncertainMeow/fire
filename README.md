@@ -122,10 +122,11 @@ If you ever do commit a secret: it is compromised the moment it is pushed. Revok
 - **Path with spaces opens the wrong thing** Report it. The queue stores the path verbatim and every
   command quotes it; that would be a bug.
 
-## Where this is going: Agent Kit 0.1
+## Where this might go: a proposed direction
 
-**Status: 0.4 is a stopgap. Nothing in this section is built yet.** This section is the plan and the reasons for it,
-written so an agent on any machine that pulls this repo can act on it.
+**Status: 0.4 is a stopgap. Everything below is a proposal, not a commitment.** Nothing in this section is decided,
+published, or installable from this repo: not the design, not the names, not whether it replaces `fire` at all.
+It is written down so that an agent on any machine that pulls this repo knows what was learned and what is being considered.
 
 ### What 0.4 is for
 
@@ -140,17 +141,19 @@ on a bare command. It does that job. It does not make a shared queue pleasant to
 | A default action is a loaded gun | The bare command ran the newest entry. An agent typed it to look at the queue and executed a destructive script | Looking and running must never share a command. The bare command only lists |
 | Agents must not run what they queue | The human's review step is the whole point of the queue | An agent adds, then stops. Tests use a throwaway queue, never the live one |
 | Let the tool pick the identifier | Two agents choosing a code at the same moment can choose the same one | Assign under mutual exclusion; print the code; the agent quotes it |
-| Stable codes are not enough | With many live codes, a one-digit typo lands on some other real entry. At 75 live codes out of 900 that is about 1 typo in 12 | Keep the live set small, and show owner, age, note and path before anything runs |
+| Stable codes are not enough | With many live codes, a one-digit typo lands on some other real entry. With N live codes out of 900 the chance is N in 900, so it grows with the pile | Keep the live set small, and show owner, age, note and path before anything runs |
 | One list for everything does not work | Things consumed once (handoffs) and things reused weekly (keepers) have different lifetimes | Two tools, not one |
 | Nothing leaves on its own | Entries pile up until a human deletes them, so the list stops being readable | Entries have state, and unrun entries age out of the default view |
 | No owner on an entry | Several agents share a working directory, and the shell exposes no session identity | The agent names itself on every add; the tool refuses an add without a label |
 | A path is not the content | The file behind an entry can be rewritten after the human reviewed it | Record a hash at add time; refuse to run on mismatch until it is shown again |
 | "Did you run it?" | The tool keeps no record of runs, so agents ask | Each run appends time, exit code and environment flags; agents read the log |
 | A shared file needs a lock | One file rewritten under a lock works, but it is the fragile part | One file per entry, created exclusively. No shared file, no lock |
+| Never-reused codes run out | 900 codes with no reuse is a finite supply | Open question: a longer code, or reuse after a long cooling-off period |
 
-### The plan
+### The proposal
 
-Three small commands, plain text storage, standard library only. Working name for the set: **Agent Kit 0.1**.
+Three small commands, plain text storage, standard library only. Provisional name for the set: **Agent Kit 0.1**.
+The command names below are provisional too.
 
 | Command | What it holds | Who writes | Who removes |
 |---|---|---|---|
@@ -178,9 +181,9 @@ Three small commands, plain text storage, standard library only. Working name fo
 - **Sources:** command and skill definitions, script headers (first comment line), repositories with their last-commit date, kit entries.
 - **A script with no purpose line is listed as "no description"**, so the gap is visible.
 
-Phases, one sitting each:
+A possible order, one sitting each:
 
-| # | Phase | Done when |
+| # | Step | It would count as done when |
 |---|---|---|
 | 1 | Build `tray` | 20 processes add at once: 20 distinct codes, 20 intact files. An add without a label is refused. A supersede from another label is refused. A changed file is refused at run |
 | 2 | Cut over from `fire` | Recent entries import as `new`, older ones as `stale`. `fire` becomes a shim that prints the `tray` command. Agent rule text names `tray` |
@@ -191,8 +194,8 @@ Phases, one sitting each:
 ### Marching orders for an agent reading this
 
 1. **Today, use `fire` 0.4 exactly as `AGENTS.md` says.** Queue with `fire add`, quote the code it prints, never run a queued entry, never say "the newest".
-2. **Do not start building `tray`, `kit` or `map`** unless the person you work for asks. The design above is a plan, and three choices are still theirs: the names, Enter-to-confirm on every script run, and plain files versus a database.
-3. **If asked to build, start at phase 1** and treat its "done when" column as the test suite. Write the tests first.
+2. **Do not start building `tray`, `kit` or `map`** unless the person you work for asks, and do not tell them these exist to install. The design above is a proposal. Still open: whether anything replaces `fire` or sits beside it, the names, Enter-to-confirm on every script run, plain files versus a database, and what happens when the codes run out.
+3. **If asked to build, start at step 1** and treat its "done when" column as the test suite. Write the tests first.
 4. **Apply the lessons table to any tool you build that a human triggers:** no default action, no positional addressing, identity assigned by the tool, the agent never executes its own handoff, dry run unless a flag says otherwise.
 5. **Keep data and rules machine-local.** This repo carries techniques. It never carries a queue, a kit list, a path on someone's machine, a host name, or any other private detail.
 6. **Knowledge flows one way:** from the machine where this was developed, to this repo, to other machines. Do not push observations from another machine back here.
